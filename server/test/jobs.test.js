@@ -136,6 +136,11 @@ test('GET /api/jobs/export.csv returns valid CSV with quoted fields', async () =
   assert.ok(lines[1].includes('"Has ""quotes"" and, commas"'));
 });
 
+test('POST /api/jobs rejects an oversized JSON body', async () => {
+  const huge = { company: 'A', role: 'B', notes: 'x'.repeat(200_000) };
+  await request(app).post('/api/jobs').send(huge).expect(413);
+});
+
 test('returns 404 JSON for unknown routes', async () => {
   const res = await request(app).get('/api/nope').expect(404);
   assert.match(res.body.message, /Route not found/);
