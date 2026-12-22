@@ -5,9 +5,11 @@ import app from './app.js';
 const PORT = process.env.PORT || 5001;
 const MONGO_URI = process.env.MONGO_URI;
 
-if (!MONGO_URI) {
-  console.error('MONGO_URI is missing. Copy .env.example to .env and fill it in.');
-  process.exit(1);
+for (const name of ['MONGO_URI', 'JWT_SECRET']) {
+  if (!process.env[name]) {
+    console.error(`${name} is missing. Copy .env.example to .env and fill it in.`);
+    process.exit(1);
+  }
 }
 
 mongoose

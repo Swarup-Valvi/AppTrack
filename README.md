@@ -5,18 +5,19 @@ A job application tracker with a Kanban board, built with the MERN stack
 
 ## Screenshots
 
-<!-- Replace each path below with an actual screenshot, e.g. docs/board.png -->
+All screenshots use the fictional sample data from `npm run seed`.
 
-| Board view | Add / Edit modal |
-| --- | --- |
-| ![Kanban board](docs/board.png) | ![Job modal](docs/modal.png) |
+**Board:** one coloured column per status, the stats bar, and red labels on due follow-ups
 
-| CSV export | Sort picker |
+![Kanban board with six status columns and a stats bar](docs/board.png)
+
+| Edit modal with status history | Follow-up filter |
 | --- | --- |
-| ![CSV export button in top bar](docs/export.png) | ![Sort dropdown](docs/sort.png) |
+| ![Edit job modal showing the status history timeline](docs/modal.png) | ![Board filtered to jobs whose follow-up is due](docs/follow-up-filter.png) |
 
 ## Features
 
+- **Accounts** — register and log in with email and password. Each user only sees their own jobs
 - One column per status: Wishlist, Applied, Assessment, Interview, Offer, Rejected
 - Each column shows its job count and has an "Add job" button that preselects that status
 - Drag and drop cards between columns (`@hello-pangea/dnd`). The move shows immediately and is
@@ -41,7 +42,19 @@ A job application tracker with a Kanban board, built with the MERN stack
   link; a red "Follow-up due" label appears when the follow-up date is today or earlier
   (not shown for Offer or Rejected)
 - Validation on both client and server
-- JSON body size limit (100 KB) to prevent oversized payloads
+- Deleting asks for confirmation in an in-app dialog (Cancel has focus, Escape closes it)
+- CSV import skips rows that duplicate an existing job (same company and role, ignoring case)
+
+### Security
+
+- Passwords are hashed with bcrypt; the hash is never sent to the client
+- Sessions use a JWT in an `httpOnly`, `SameSite=Lax` cookie (`Secure` when
+  `NODE_ENV=production`), so page scripts can't read it. Sessions last 7 days
+- Every job query is scoped to the logged-in user; another user's job id returns 404
+- Login and register are limited to 20 attempts per 15 minutes per IP, and the whole API to 300
+  requests per minute
+- Security headers from `helmet`; JSON bodies limited to 100 KB and CSV imports to 1 MB
+- Login gives the same error for an unknown email and a wrong password
 
 ## Setup
 
@@ -51,8 +64,8 @@ Requirements: Node.js 20+ and a MongoDB instance (local or Atlas).
 # API
 cd server
 npm install
-cp .env.example .env      # then set MONGO_URI
-npm run seed              # optional: adds fictional sample jobs if the board is empty
+cp .env.example .env      # then set MONGO_URI and JWT_SECRET
+npm run seed              # optional: demo account with fictional sample jobs
 npm run dev               # http://localhost:5001
 
 # Client (in a second terminal)
@@ -63,7 +76,16 @@ npm run dev               # http://localhost:5173
 
 In development, Vite proxies `/api` to `http://localhost:5001`, so the client needs no
 configuration. For a separate deployment, set `VITE_API_URL` in `client/.env` and
-`CLIENT_ORIGIN` in `server/.env` (used for CORS).
+`CLIENT_ORIGIN` in `server/.env` (used for CORS). Serve the client and the API from the same
+site (for example `app.example.com` and `api.example.com`), because the login cookie is
+`SameSite=Lax`.
+
+Then open http://localhost:5173 and create an account. If you ran the seed, you can also log in
+as `demo@apptrack.test` with the password `demo-password`.
+
+The seed script is safe to run again. It also upgrades data from before accounts existed: jobs
+without an owner are given to the demo account, and jobs without a status history get one entry
+with their current status.
 
 > The API defaults to port 5001 because macOS uses port 5000 for AirPlay Receiver.
 
@@ -73,6 +95,10 @@ configuration. For a separate deployment, set `VITE_API_URL` in `client/.env` an
 | --- | --- | --- |
 | `PORT` | server | API port (default 5001) |
 | `MONGO_URI` | server | MongoDB connection string (required) |
+| `JWT_SECRET` | server | Long random string for signing login tokens (required), e.g. `openssl rand -hex 32` |
+| `NODE_ENV` | server | Set to `production` to mark the cookie `Secure` (HTTPS only) |
+| `AUTH_RATE_LIMIT` | server | Login/register attempts per 15 minutes per IP (default 20) |
+| `API_RATE_LIMIT` | server | API requests per minute per IP (default 300) |
 | `CLIENT_ORIGIN` | server | Allowed CORS origin (default `http://localhost:5173`) |
 | `VITE_API_URL` | client | API base URL; leave empty to use the dev proxy |
 
@@ -84,27 +110,37 @@ server/
     server.js            connects to MongoDB, starts the HTTP server
     app.js               Express app (middleware + routes), exported for tests
     constants.js         statuses and tag limits
-    seed.js              inserts fictional sample jobs into an empty database
-    models/Job.js        Mongoose schema and validation rules
-    controllers/         request handlers (list/search, get, create, update, delete, CSV export/import)
+    seed.js              demo account, sample jobs, upgrade of older data
+    models/              Job (schema, validation, status history hook) and User (password hashing)
+    controllers/         authController (register, login, logout, me) and jobController
+                         (list/search, get, create, update, delete, CSV export/import)
     utils/csv.js         CSV cell quoting, formula guard and parser
-    routes/jobRoutes.js  maps URLs to controllers
-    middleware/          id validation, 404 handler, central error handler
-  test/jobs.test.js      API tests
+    routes/              authRoutes (with rate limit) and jobRoutes
+    middleware/          requireAuth (reads the cookie), id validation, 404 and central error handler
+  test/
+    setup.js             in-memory MongoDB and a logged-in test agent
+    auth.test.js         accounts, cookies, tokens, rate limit, headers
+    jobs.test.js         jobs API, CSV, status history, per-user isolation
 client/
   src/
-    App.jsx              state, data loading, optimistic moves with rollback
-    api.js               fetch wrapper for the REST API
+    App.jsx              shows the login screen or the board, based on the session
+    api.js               fetch wrapper (sends the cookie; a 401 returns to the login screen)
     constants.js         statuses with column colours
     utils.js             date helpers, tag parsing, client-side validation
-    components/          Sidebar, TopBar (search, sort, import, export), ImportButton, StatsBar,
-                         Board, Column, JobCard, JobModal, StatusHistory, Field
+    components/          AuthPage, BoardPage (jobs state, optimistic moves with rollback), Sidebar,
+                         TopBar, ImportButton, StatsBar, Board, Column, JobCard, JobModal,
+                         StatusHistory, ConfirmDialog, Field
+    test/                Vitest + Testing Library tests
 ```
 
 ### API
 
 | Method | Path | Description |
 | --- | --- | --- |
+| POST | `/api/auth/register` | Create an account (`{ email, password }`, password 8–72 characters) and log in |
+| POST | `/api/auth/login` | Log in; sets the session cookie |
+| POST | `/api/auth/logout` | Clear the session cookie |
+| GET | `/api/auth/me` | The logged-in user, or 401 |
 | GET | `/api/jobs?search=&sort=` | List jobs, optionally filtered by company or role and sorted (`newest`, `company`, `followup`) |
 | GET | `/api/jobs/export.csv` | Download all jobs as a CSV file |
 | POST | `/api/jobs/import` | Import jobs from CSV text (`Content-Type: text/csv`, max 500 rows / 1 MB). Returns `{ imported, skipped: [{ row, errors }] }` |
@@ -113,8 +149,11 @@ client/
 | PUT | `/api/jobs/:id` | Update a job (partial updates allowed, e.g. `{ "status": "Offer" }`) |
 | DELETE | `/api/jobs/:id` | Delete a job |
 
+All `/api/jobs` routes need a login and only see the user's own jobs.
+
 Errors are JSON: `{ "message": "...", "errors": { "field": "..." } }`. Validation errors and
-malformed ids or JSON return 400, oversized payloads return 413, missing jobs and unknown routes
+malformed ids or JSON return 400, a missing or invalid session returns 401, an email that's
+already registered returns 409, too many attempts return 429, oversized payloads return 413, missing jobs and unknown routes
 return 404, and anything unexpected returns 500. Express 5 forwards errors from async handlers to
 the central error handler, so the controllers don't need try/catch.
 
@@ -126,39 +165,47 @@ the central error handler, so the controllers don't need try/catch.
 - `tags`: at most 5, each at most 20 characters
 - `notes`: max 2000 characters
 - Unknown fields in the request body are ignored
-- `statusHistory` is managed by the server and can't be set by clients
+- `statusHistory` and the job's owner are managed by the server and can't be set by clients
+- `email`: required, valid format, unique (case-insensitive); `password`: 8–72 characters
 
 ## Testing
 
 ```bash
-cd server
-npm test
+cd server && npm test     # API: 40 tests
+cd client && npm test     # client: 16 tests
 ```
 
-The tests use `node:test` and Supertest against an in-memory MongoDB
+**API** tests use `node:test` and Supertest against an in-memory MongoDB
 (`mongodb-memory-server`), so no database setup is needed. The first run downloads a MongoDB
 binary. They cover:
 
+- Accounts: register, login, logout, duplicate email (409), email and password validation, the
+  `httpOnly` cookie, forged and expired tokens, the login rate limit (429), and helmet headers
+- Per-user isolation: another user can't list, read, update, delete or export your jobs, and a
+  job's owner can't be changed
 - Create, defaults, validation (required fields, status enum, empty-string status, tags, link)
 - List, search, sort (newest, company, follow-up date)
 - Update, invalid status on update, delete
 - CSV export with commas and quotes in fields, UTF-8 BOM, and formula neutralising
-- CSV import (valid and invalid rows, multi-line cells, missing columns) and an export → import
-  round trip
+- CSV import (valid and invalid rows, multi-line cells, missing columns, duplicates) and an
+  export → import round trip
 - Status history on create and on status changes, and that clients can't set it
-- Oversized JSON body rejection (413)
-- Invalid and missing ids, unknown routes
+- Oversized JSON body rejection (413), invalid and missing ids, unknown routes
+
+**Client** tests use Vitest and Testing Library with a mocked `fetch`. They cover form validation,
+tag parsing, the follow-up due date, the stats bar and its filter toggle, the job modal (errors,
+preselected status, status history), the confirm dialog, and the login flow (login screen, wrong
+password, register validation, board after login, delete confirmation).
 
 ## Known limitations
 
-- No authentication: everyone using the same API shares one board
-- Card order within a column isn't saved; cards are sorted by the selected sort option
-- Client components have no automated tests; the UI was checked by building it
-- Search runs on the server with a case-insensitive regex, which is fine for a personal board
-  but would need a text index at scale
-- Jobs created before status history was added start with an empty history; their earlier
-  statuses can't be recovered
-- CSV import adds new jobs only; it doesn't detect duplicates or update existing jobs
-- Stats and the follow-up filter use the jobs currently loaded, so they follow the search box
-- Deleting asks for confirmation with the browser's `confirm` dialog
-- No rate limiting or security headers (Helmet) — add these before deploying publicly
+- Card order within a column isn't saved; cards follow the selected sort option (newest, company or
+  follow-up date). A saved manual order would conflict with those sort options
+- Drag and drop and the rollback after a failed move aren't covered by automated tests, because
+  jsdom can't simulate dragging; check them by hand in the browser
+- Search uses a case-insensitive regex, which is fine for one person's jobs but would need a text
+  index for much larger data
+- Stats and the follow-up filter count the jobs currently loaded, so they follow the search box
+- No password reset or email verification
+- Status history for jobs created before it existed starts at their status when the seed script
+  upgraded them; earlier changes weren't recorded

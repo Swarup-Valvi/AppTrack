@@ -1,7 +1,21 @@
-export const BASE = `${import.meta.env.VITE_API_URL || ''}/api/jobs`;
+const API = `${import.meta.env.VITE_API_URL || ''}/api`;
+export const BASE = `${API}/jobs`;
 
-async function request(path = '', options = {}) {
-  const res = await fetch(BASE + path, {
+// App registers a callback here so any 401 (expired session) sends the user to the login screen.
+let onUnauthorized = () => {};
+export const setUnauthorizedHandler = (handler) => {
+  onUnauthorized = handler;
+};
+
+// The session lives in an httpOnly cookie, so every request sends credentials.
+async function send(url, options = {}) {
+  const res = await fetch(url, { credentials: 'include', ...options });
+  if (res.status === 401 && !url.includes('/auth/login')) onUnauthorized();
+  return res;
+}
+
+async function request(path = '', options = {}, base = BASE) {
+  const res = await send(base + path, {
     headers: { 'Content-Type': 'application/json' },
     ...options,
   });
@@ -28,7 +42,7 @@ export const deleteJob = (id) => request(`/${id}`, { method: 'DELETE' });
 
 // Sends the raw CSV text; the server parses and validates each row.
 export async function importJobs(csvText) {
-  const res = await fetch(`${BASE}/import`, {
+  const res = await send(`${BASE}/import`, {
     method: 'POST',
     headers: { 'Content-Type': 'text/csv' },
     body: csvText,
@@ -37,3 +51,11 @@ export async function importJobs(csvText) {
   if (!res.ok) throw new Error(data.message || `Import failed (${res.status})`);
   return data;
 }
+
+const auth = (path, body) =>
+  request(path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body) }, `${API}/auth`);
+
+export const getCurrentUser = () => auth('/me').then((data) => data.user);
+export const login = (credentials) => auth('/login', credentials).then((data) => data.user);
+export const register = (credentials) => auth('/register', credentials).then((data) => data.user);
+export const logout = () => auth('/logout', {});

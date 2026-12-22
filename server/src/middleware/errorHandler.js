@@ -12,6 +12,10 @@ export function errorHandler(err, req, res, next) {
   if (err.name === 'CastError') {
     return res.status(400).json({ message: `Invalid value for ${err.path}` });
   }
+  if (err.code === 11000) {
+    const field = Object.keys(err.keyValue || {})[0] || 'value';
+    return res.status(409).json({ message: `That ${field} is already registered`, errors: { [field]: `That ${field} is already registered` } });
+  }
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ message: 'Malformed JSON' });
   }

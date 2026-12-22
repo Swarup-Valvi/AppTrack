@@ -1,8 +1,9 @@
 import Job from '../models/Job.js';
 import { csvCell, uncsvCell, parseCsv } from '../utils/csv.js';
 
+// Every query includes { user: req.userId }, so users only ever see their own jobs.
+// Another user's job id gives 404, the same as a missing one.
 const FIELDS = ['company', 'role', 'status', 'location', 'jobLink', 'appliedDate', 'followUpDate', 'tags', 'notes'];
-
 
 const formatCsvDate = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
@@ -20,29 +21,32 @@ const SORT_OPTIONS = {
 
 export const listJobs = async (req, res) => {
   const search = (req.query.search || '').trim();
-  const filter = search
-    ? { $or: [{ company: new RegExp(escapeRegex(search), 'i') }, { role: new RegExp(escapeRegex(search), 'i') }] }
-    : {};
+  const filter = { user: req.userId };
+  if (search) {
+    filter.$or = [{ company: new RegExp(escapeRegex(search), 'i') }, { role: new RegExp(escapeRegex(search), 'i') }];
+  }
   const sort = SORT_OPTIONS[req.query.sort] || SORT_OPTIONS.newest;
   const jobs = await Job.find(filter).sort(sort);
   res.json(jobs);
 };
 
+const findOwnJob = (req) => Job.findOne({ _id: req.params.id, user: req.userId });
+
 export const getJob = async (req, res) => {
-  const job = await Job.findById(req.params.id);
+  const job = await findOwnJob(req);
   if (!job) return res.status(404).json({ message: 'Job not found' });
   res.json(job);
 };
 
 export const createJob = async (req, res) => {
-  const job = await Job.create(pickFields(req.body));
+  const job = await Job.create({ ...pickFields(req.body), user: req.userId });
   res.status(201).json(job);
 };
 
 // Load then save (instead of findByIdAndUpdate) so the model's save hook can
 // record status changes in statusHistory.
 export const updateJob = async (req, res) => {
-  const job = await Job.findById(req.params.id);
+  const job = await findOwnJob(req);
   if (!job) return res.status(404).json({ message: 'Job not found' });
   job.set(pickFields(req.body));
   await job.save();
@@ -50,7 +54,7 @@ export const updateJob = async (req, res) => {
 };
 
 export const exportCsv = async (req, res) => {
-  const jobs = await Job.find().sort({ createdAt: -1 });
+  const jobs = await Job.find({ user: req.userId }).sort({ createdAt: -1 });
   const header = ['Company', 'Role', 'Status', 'Location', 'Job Link', 'Applied Date', 'Follow-Up Date', 'Tags', 'Notes'];
   const rows = jobs.map((j) =>
     [j.company, j.role, j.status, j.location, j.jobLink, formatCsvDate(j.appliedDate), formatCsvDate(j.followUpDate), (j.tags || []).join(', '), j.notes]
@@ -75,8 +79,11 @@ const CSV_COLUMNS = {
 };
 const MAX_IMPORT_ROWS = 500;
 
-// Accepts a CSV in the export's format. Valid rows are saved; invalid rows are
-// reported back with their row number (row 1 is the header) and are skipped.
+const duplicateKey = (company, role) => `${company}|${role}`.trim().toLowerCase();
+
+// Accepts a CSV in the export's format. Valid rows are saved; invalid rows and
+// duplicates (same company and role as an existing job or an earlier row) are
+// reported back with their row number (row 1 is the header) and skipped.
 export const importCsv = async (req, res) => {
   const rows = parseCsv(typeof req.body === 'string' ? req.body : '');
   const [header = [], ...data] = rows;
@@ -89,6 +96,8 @@ export const importCsv = async (req, res) => {
     return res.status(400).json({ message: `At most ${MAX_IMPORT_ROWS} rows per import` });
   }
 
+  const existing = await Job.find({ user: req.userId }, 'company role');
+  const seen = new Set(existing.map((job) => duplicateKey(job.company, job.role)));
   const valid = [];
   const skipped = [];
   data.forEach((cells, index) => {
@@ -98,11 +107,15 @@ export const importCsv = async (req, res) => {
       if (!key || value === '') return;
       fields[key] = key === 'tags' ? value.split(',').map((t) => t.trim()).filter(Boolean) : value;
     });
-    const job = new Job(fields);
+    const job = new Job({ ...fields, user: req.userId });
     const error = job.validateSync();
+    const key = duplicateKey(job.company, job.role);
     if (error) {
       skipped.push({ row: index + 2, errors: Object.values(error.errors).map((e) => e.message) });
+    } else if (seen.has(key)) {
+      skipped.push({ row: index + 2, errors: ['Duplicate: a job with this company and role already exists'] });
     } else {
+      seen.add(key);
       valid.push(job);
     }
   });
@@ -113,7 +126,7 @@ export const importCsv = async (req, res) => {
 };
 
 export const deleteJob = async (req, res) => {
-  const job = await Job.findByIdAndDelete(req.params.id);
+  const job = await Job.findOneAndDelete({ _id: req.params.id, user: req.userId });
   if (!job) return res.status(404).json({ message: 'Job not found' });
   res.status(204).end();
 };
