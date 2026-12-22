@@ -215,3 +215,15 @@ password, register validation, board after login, delete confirmation).
 - No password reset or email verification
 - Status history for jobs created before it existed starts at their status when the seed script
   upgraded them; earlier changes weren't recorded
+
+## AI development experience
+
+Claude Code built the first version. I then used the Code0 VS Code extension
+to plan and carry out these changes, approving its plan first.
+
+| Task | How Code0 helped | What I verified | Outcome |
+|---|---|---|---|
+| CSV export | Added the endpoint and button | TODO | Added; encoding and formula injection fixed later |
+| Sort option | Added API sorting and a picker | TODO | Sort by newest, company or follow-up date |
+| Security review | Led to a JSON body size limit | TODO | Oversized requests are rejected |
+| Invalid status tests | Added tests for invalid updates | TODO | Tests pass |
