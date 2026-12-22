@@ -1,4 +1,4 @@
-const BASE = `${import.meta.env.VITE_API_URL || ''}/api/jobs`;
+export const BASE = `${import.meta.env.VITE_API_URL || ''}/api/jobs`;
 
 async function request(path = '', options = {}) {
   const res = await fetch(BASE + path, {

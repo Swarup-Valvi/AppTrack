@@ -92,6 +92,19 @@ test('returns 400 for a malformed id and 404 for a missing job', async () => {
   await request(app).get(`/api/jobs/${new mongoose.Types.ObjectId()}`).expect(404);
 });
 
+test('GET /api/jobs/export.csv returns valid CSV with quoted fields', async () => {
+  await Job.create({ company: 'Acme, Inc.', role: 'Dev', notes: 'Has "quotes" and, commas' });
+  const res = await request(app).get('/api/jobs/export.csv').expect(200);
+  assert.match(res.headers['content-type'], /text\/csv/);
+  assert.match(res.headers['content-disposition'], /attachment/);
+  const lines = res.text.split('\r\n');
+  assert.equal(lines.length, 2); // header + 1 row
+  // The company field with a comma must be quoted and intact as one cell
+  assert.ok(lines[1].includes('"Acme, Inc."'));
+  // Embedded quotes must be doubled per RFC 4180
+  assert.ok(lines[1].includes('"Has ""quotes"" and, commas"'));
+});
+
 test('returns 404 JSON for unknown routes', async () => {
   const res = await request(app).get('/api/nope').expect(404);
   assert.match(res.body.message, /Route not found/);

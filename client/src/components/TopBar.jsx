@@ -1,3 +1,5 @@
+import { BASE } from '../api.js';
+
 export default function TopBar({ search, onSearch, onAdd }) {
   return (
     <header className="topbar">
@@ -10,6 +12,7 @@ export default function TopBar({ search, onSearch, onAdd }) {
         value={search}
         onChange={(e) => onSearch(e.target.value)}
       />
+      <a className="btn" href={`${BASE}/export.csv`} download="apptrack.csv">Export CSV</a>
       <button className="btn primary" onClick={onAdd}>+ Add job</button>
     </header>
   );
