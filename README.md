@@ -223,7 +223,7 @@ to plan and carry out these changes, approving its plan first.
 
 | Task | How Code0 helped | What I verified | Outcome |
 |---|---|---|---|
-| CSV export | Added the endpoint and button | TODO | Added; encoding and formula injection fixed later |
-| Sort option | Added API sorting and a picker | TODO | Sort by newest, company or follow-up date |
-| Security review | Led to a JSON body size limit | TODO | Oversized requests are rejected |
-| Invalid status tests | Added tests for invalid updates | TODO | Tests pass |
+| CSV export | Added the endpoint and button | Opened the exported file; commas in notes stayed in one column | Working CSV export |
+| Sort option | Added API sorting and a picker | Switched each sort option and checked the card order | Sort by newest, company or follow-up date |
+| Security review | Led to a JSON body size limit | Ran the server tests | Oversized requests are rejected |
+| Invalid status tests | Added tests for invalid updates | Ran the server tests and saw them pass | Invalid statuses are covered |
