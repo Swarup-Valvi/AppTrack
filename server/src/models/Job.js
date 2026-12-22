@@ -25,8 +25,20 @@ const jobSchema = new mongoose.Schema(
       default: [],
     },
     notes: { type: String, trim: true, maxlength: 2000, default: '' },
+    // Managed by the server (see the save hook below), never set from request bodies.
+    statusHistory: {
+      type: [{ _id: false, status: { type: String, enum: STATUSES }, changedAt: { type: Date, default: Date.now } }],
+      default: [],
+    },
   },
   { timestamps: true }
 );
+
+// Record the first status and every change after that.
+jobSchema.pre('save', function recordStatus() {
+  if (this.isNew || this.isModified('status')) {
+    this.statusHistory.push({ status: this.status });
+  }
+});
 
 export default mongoose.model('Job', jobSchema);

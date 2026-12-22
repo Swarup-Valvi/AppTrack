@@ -140,6 +140,24 @@ test('GET /api/jobs/export.csv returns valid CSV with quoted fields', async () =
   assert.ok(lines[1].includes('"Has ""quotes"" and, commas"'));
 });
 
+test('GET /api/jobs/export.csv starts with a UTF-8 BOM', async () => {
+  const res = await request(app).get('/api/jobs/export.csv').buffer(true).parse((r, cb) => {
+    const chunks = [];
+    r.on('data', (c) => chunks.push(c));
+    r.on('end', () => cb(null, Buffer.concat(chunks)));
+  });
+  assert.deepEqual([...res.body.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+});
+
+test('GET /api/jobs/export.csv neutralises spreadsheet formulas', async () => {
+  await Job.create({ company: '=HYPERLINK("http://evil")', role: '+Dev', notes: '@SUM(A1)' });
+  const res = await request(app).get('/api/jobs/export.csv').expect(200);
+  const row = res.text.split('\r\n')[1];
+  assert.ok(row.includes(`"'=HYPERLINK(""http://evil"")"`));
+  assert.ok(row.includes(`"'+Dev"`));
+  assert.ok(row.includes(`"'@SUM(A1)"`));
+});
+
 test('PUT /api/jobs/:id rejects an empty-string status', async () => {
   const job = await Job.create(validJob);
   const res = await request(app).put(`/api/jobs/${job._id}`).send({ status: '' }).expect(400);
@@ -168,4 +186,63 @@ test('POST /api/jobs rejects an oversized JSON body', async () => {
 test('returns 404 JSON for unknown routes', async () => {
   const res = await request(app).get('/api/nope').expect(404);
   assert.match(res.body.message, /Route not found/);
+});
+
+test('status history records the first status and each change', async () => {
+  const created = await request(app).post('/api/jobs').send(validJob).expect(201);
+  assert.deepEqual(created.body.statusHistory.map((h) => h.status), ['Applied']);
+
+  const id = created.body._id;
+  await request(app).put(`/api/jobs/${id}`).send({ notes: 'no status change' }).expect(200);
+  const res = await request(app).put(`/api/jobs/${id}`).send({ status: 'Interview' }).expect(200);
+  assert.deepEqual(res.body.statusHistory.map((h) => h.status), ['Applied', 'Interview']);
+  assert.ok(res.body.statusHistory.every((h) => h.changedAt));
+});
+
+test('status history cannot be set by the client', async () => {
+  const res = await request(app)
+    .post('/api/jobs')
+    .send({ ...validJob, statusHistory: [{ status: 'Offer' }] })
+    .expect(201);
+  assert.deepEqual(res.body.statusHistory.map((h) => h.status), ['Applied']);
+});
+
+const importCsv = (csv) => request(app).post('/api/jobs/import').set('Content-Type', 'text/csv').send(csv);
+
+test('POST /api/jobs/import saves valid rows and reports invalid ones', async () => {
+  const csv = [
+    'Company,Role,Status,Tags,Notes',
+    '"Acme, Inc.",Dev,Interview,"react, node","Line one\nline two"',
+    ',Missing company,Applied,,',
+    'Globex,QA,Ghosted,,',
+  ].join('\r\n');
+  const res = await importCsv(csv).expect(201);
+  assert.equal(res.body.imported, 1);
+  assert.deepEqual(res.body.skipped.map((s) => s.row), [3, 4]);
+
+  const job = await Job.findOne({ company: 'Acme, Inc.' });
+  assert.equal(job.status, 'Interview');
+  assert.deepEqual(job.tags, ['react', 'node']);
+  assert.equal(job.notes, 'Line one\nline two');
+  assert.equal(job.statusHistory.length, 1);
+});
+
+test('export then import round-trips jobs, including formula-like text', async () => {
+  await Job.create({ company: '=Acme', role: 'Dev', location: 'Hybrid · Pune', tags: ['a', 'b'], notes: 'Say "hi", ok' });
+  const exported = await request(app).get('/api/jobs/export.csv').expect(200);
+  await Job.deleteMany({});
+
+  const res = await importCsv(exported.text).expect(201);
+  assert.equal(res.body.imported, 1);
+  const job = await Job.findOne();
+  assert.equal(job.company, '=Acme');
+  assert.equal(job.location, 'Hybrid · Pune');
+  assert.deepEqual(job.tags, ['a', 'b']);
+  assert.equal(job.notes, 'Say "hi", ok');
+});
+
+test('POST /api/jobs/import rejects a CSV without Company and Role columns', async () => {
+  const res = await importCsv('Name,Title\nAcme,Dev').expect(400);
+  assert.match(res.body.message, /Company/);
+  assert.equal(await Job.countDocuments(), 0);
 });

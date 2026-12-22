@@ -25,3 +25,15 @@ export const getJobs = (search = '', sort = 'newest') => {
 export const createJob = (job) => request('', { method: 'POST', body: JSON.stringify(job) });
 export const updateJob = (id, changes) => request(`/${id}`, { method: 'PUT', body: JSON.stringify(changes) });
 export const deleteJob = (id) => request(`/${id}`, { method: 'DELETE' });
+
+// Sends the raw CSV text; the server parses and validates each row.
+export async function importJobs(csvText) {
+  const res = await fetch(`${BASE}/import`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/csv' },
+    body: csvText,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || `Import failed (${res.status})`);
+  return data;
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { STATUSES } from '../constants.js';
 import { parseTags, toInputDate, validateJob } from '../utils.js';
 import Field from './Field.jsx';
+import StatusHistory from './StatusHistory.jsx';
 
 const toForm = (job, status) => ({
   company: job?.company || '',
@@ -72,6 +73,7 @@ export default function JobModal({ job, defaultStatus, onSave, onClose }) {
         <Field label="Job link" type="url" placeholder="https://…" {...fieldProps('jobLink')} />
         <Field label="Tags (comma separated, max 5)" placeholder="react, remote" {...fieldProps('tags')} />
         <Field label="Notes" as="textarea" rows="3" {...fieldProps('notes')} />
+        <StatusHistory history={job?.statusHistory} />
 
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
