@@ -1,0 +1,98 @@
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
+import request from 'supertest';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import app from '../src/app.js';
+import Job from '../src/models/Job.js';
+
+let mongo;
+
+before(async () => {
+  mongo = await MongoMemoryServer.create();
+  await mongoose.connect(mongo.getUri());
+});
+
+after(async () => {
+  await mongoose.disconnect();
+  await mongo.stop();
+});
+
+beforeEach(() => Job.deleteMany({}));
+
+const validJob = { company: 'Acme', role: 'Frontend Developer', status: 'Applied', tags: ['react', 'remote'] };
+
+test('POST /api/jobs creates a job', async () => {
+  const res = await request(app).post('/api/jobs').send(validJob).expect(201);
+  assert.equal(res.body.company, 'Acme');
+  assert.deepEqual(res.body.tags, ['react', 'remote']);
+  assert.ok(res.body._id);
+});
+
+test('POST /api/jobs defaults status to Wishlist', async () => {
+  const res = await request(app).post('/api/jobs').send({ company: 'Acme', role: 'Dev' }).expect(201);
+  assert.equal(res.body.status, 'Wishlist');
+});
+
+test('POST /api/jobs rejects missing company and role', async () => {
+  const res = await request(app).post('/api/jobs').send({}).expect(400);
+  assert.ok(res.body.errors.company);
+  assert.ok(res.body.errors.role);
+});
+
+test('POST /api/jobs rejects an unknown status', async () => {
+  const res = await request(app).post('/api/jobs').send({ ...validJob, status: 'Ghosted' }).expect(400);
+  assert.ok(res.body.errors.status);
+});
+
+test('POST /api/jobs rejects more than 5 tags', async () => {
+  const tags = ['a', 'b', 'c', 'd', 'e', 'f'];
+  await request(app).post('/api/jobs').send({ ...validJob, tags }).expect(400);
+});
+
+test('POST /api/jobs rejects a tag longer than 20 characters', async () => {
+  await request(app).post('/api/jobs').send({ ...validJob, tags: ['x'.repeat(21)] }).expect(400);
+});
+
+test('POST /api/jobs rejects a job link without http(s)', async () => {
+  const res = await request(app).post('/api/jobs').send({ ...validJob, jobLink: 'example.com' }).expect(400);
+  assert.ok(res.body.errors.jobLink);
+});
+
+test('GET /api/jobs lists jobs and searches by company or role', async () => {
+  await Job.create([validJob, { company: 'Globex', role: 'Backend Engineer' }]);
+  const all = await request(app).get('/api/jobs').expect(200);
+  assert.equal(all.body.length, 2);
+  const byCompany = await request(app).get('/api/jobs?search=glob').expect(200);
+  assert.deepEqual(byCompany.body.map((j) => j.company), ['Globex']);
+  const byRole = await request(app).get('/api/jobs?search=frontend').expect(200);
+  assert.deepEqual(byRole.body.map((j) => j.company), ['Acme']);
+});
+
+test('PUT /api/jobs/:id updates the status (used by drag and drop)', async () => {
+  const job = await Job.create(validJob);
+  const res = await request(app).put(`/api/jobs/${job._id}`).send({ status: 'Interview' }).expect(200);
+  assert.equal(res.body.status, 'Interview');
+  assert.equal(res.body.company, 'Acme');
+});
+
+test('PUT /api/jobs/:id validates the new status', async () => {
+  const job = await Job.create(validJob);
+  await request(app).put(`/api/jobs/${job._id}`).send({ status: 'Ghosted' }).expect(400);
+});
+
+test('DELETE /api/jobs/:id removes the job', async () => {
+  const job = await Job.create(validJob);
+  await request(app).delete(`/api/jobs/${job._id}`).expect(204);
+  assert.equal(await Job.countDocuments(), 0);
+});
+
+test('returns 400 for a malformed id and 404 for a missing job', async () => {
+  await request(app).get('/api/jobs/not-an-id').expect(400);
+  await request(app).get(`/api/jobs/${new mongoose.Types.ObjectId()}`).expect(404);
+});
+
+test('returns 404 JSON for unknown routes', async () => {
+  const res = await request(app).get('/api/nope').expect(404);
+  assert.match(res.body.message, /Route not found/);
+});
