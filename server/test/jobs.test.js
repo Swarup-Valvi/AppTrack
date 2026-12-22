@@ -92,6 +92,37 @@ test('returns 400 for a malformed id and 404 for a missing job', async () => {
   await request(app).get(`/api/jobs/${new mongoose.Types.ObjectId()}`).expect(404);
 });
 
+test('GET /api/jobs?sort=company sorts alphabetically by company', async () => {
+  await Job.create([
+    { company: 'Zebra', role: 'Dev' },
+    { company: 'Acme', role: 'Dev' },
+    { company: 'Middle', role: 'Dev' },
+  ]);
+  const res = await request(app).get('/api/jobs?sort=company').expect(200);
+  assert.deepEqual(res.body.map((j) => j.company), ['Acme', 'Middle', 'Zebra']);
+});
+
+test('GET /api/jobs?sort=followup sorts by follow-up date', async () => {
+  await Job.create([
+    { company: 'Later', role: 'Dev', followUpDate: '2025-03-01' },
+    { company: 'Sooner', role: 'Dev', followUpDate: '2025-01-01' },
+    { company: 'NoDate', role: 'Dev' },
+  ]);
+  const res = await request(app).get('/api/jobs?sort=followup').expect(200);
+  // null dates sort first in Mongo ascending
+  assert.equal(res.body[0].company, 'NoDate');
+  assert.equal(res.body[1].company, 'Sooner');
+  assert.equal(res.body[2].company, 'Later');
+});
+
+test('GET /api/jobs?sort=newest sorts by creation date descending', async () => {
+  const a = await Job.create({ company: 'First', role: 'Dev' });
+  const b = await Job.create({ company: 'Second', role: 'Dev' });
+  const res = await request(app).get('/api/jobs?sort=newest').expect(200);
+  assert.equal(res.body[0].company, 'Second');
+  assert.equal(res.body[1].company, 'First');
+});
+
 test('GET /api/jobs/export.csv returns valid CSV with quoted fields', async () => {
   await Job.create({ company: 'Acme, Inc.', role: 'Dev', notes: 'Has "quotes" and, commas' });
   const res = await request(app).get('/api/jobs/export.csv').expect(200);

@@ -15,12 +15,19 @@ const pickFields = (body) =>
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const SORT_OPTIONS = {
+  newest: { createdAt: -1 },
+  company: { company: 1 },
+  followup: { followUpDate: 1 },
+};
+
 export const listJobs = async (req, res) => {
   const search = (req.query.search || '').trim();
   const filter = search
     ? { $or: [{ company: new RegExp(escapeRegex(search), 'i') }, { role: new RegExp(escapeRegex(search), 'i') }] }
     : {};
-  const jobs = await Job.find(filter).sort({ updatedAt: -1 });
+  const sort = SORT_OPTIONS[req.query.sort] || SORT_OPTIONS.newest;
+  const jobs = await Job.find(filter).sort(sort);
   res.json(jobs);
 };
 

@@ -15,7 +15,13 @@ async function request(path = '', options = {}) {
   return data;
 }
 
-export const getJobs = (search = '') => request(search ? `?search=${encodeURIComponent(search)}` : '');
+export const getJobs = (search = '', sort = 'newest') => {
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  if (sort && sort !== 'newest') params.set('sort', sort);
+  const qs = params.toString();
+  return request(qs ? `?${qs}` : '');
+};
 export const createJob = (job) => request('', { method: 'POST', body: JSON.stringify(job) });
 export const updateJob = (id, changes) => request(`/${id}`, { method: 'PUT', body: JSON.stringify(changes) });
 export const deleteJob = (id) => request(`/${id}`, { method: 'DELETE' });

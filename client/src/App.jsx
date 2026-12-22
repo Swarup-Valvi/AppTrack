@@ -8,6 +8,7 @@ import JobModal from './components/JobModal.jsx';
 export default function App() {
   const [jobs, setJobs] = useState([]);
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState('newest');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   // null = closed; otherwise { job } for editing or { status } for a new job
@@ -17,13 +18,13 @@ export default function App() {
   useEffect(() => {
     const timer = setTimeout(() => {
       api
-        .getJobs(search.trim())
+        .getJobs(search.trim(), sort)
         .then(setJobs)
         .catch((err) => setError(err.message))
         .finally(() => setLoading(false));
     }, 250);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, sort]);
 
   async function moveJob(id, status) {
     const previous = jobs;
@@ -58,7 +59,7 @@ export default function App() {
     <div className="app">
       <Sidebar />
       <main className="main">
-        <TopBar search={search} onSearch={setSearch} onAdd={() => setModal({ status: 'Wishlist' })} />
+        <TopBar search={search} onSearch={setSearch} sort={sort} onSort={setSort} onAdd={() => setModal({ status: 'Wishlist' })} />
         {error && (
           <div className="alert" role="alert">
             {error}

@@ -1,6 +1,6 @@
 import { BASE } from '../api.js';
 
-export default function TopBar({ search, onSearch, onAdd }) {
+export default function TopBar({ search, onSearch, sort, onSort, onAdd }) {
   return (
     <header className="topbar">
       <h1>Applications</h1>
@@ -12,6 +12,11 @@ export default function TopBar({ search, onSearch, onAdd }) {
         value={search}
         onChange={(e) => onSearch(e.target.value)}
       />
+      <select className="sort-select" aria-label="Sort jobs" value={sort} onChange={(e) => onSort(e.target.value)}>
+        <option value="newest">Newest first</option>
+        <option value="company">Company A–Z</option>
+        <option value="followup">Follow-up date</option>
+      </select>
       <a className="btn" href={`${BASE}/export.csv`} download="apptrack.csv">Export CSV</a>
       <button className="btn primary" onClick={onAdd}>+ Add job</button>
     </header>
