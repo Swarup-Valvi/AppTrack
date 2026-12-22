@@ -116,11 +116,15 @@ test('GET /api/jobs?sort=followup sorts by follow-up date', async () => {
 });
 
 test('GET /api/jobs?sort=newest sorts by creation date descending', async () => {
-  const a = await Job.create({ company: 'First', role: 'Dev' });
-  const b = await Job.create({ company: 'Second', role: 'Dev' });
+  const past = new Date('2024-01-01');
+  const recent = new Date('2025-06-01');
+  await Job.create([
+    { company: 'Old', role: 'Dev', createdAt: past },
+    { company: 'New', role: 'Dev', createdAt: recent },
+  ]);
   const res = await request(app).get('/api/jobs?sort=newest').expect(200);
-  assert.equal(res.body[0].company, 'Second');
-  assert.equal(res.body[1].company, 'First');
+  assert.equal(res.body[0].company, 'New');
+  assert.equal(res.body[1].company, 'Old');
 });
 
 test('GET /api/jobs/export.csv returns valid CSV with quoted fields', async () => {
@@ -134,6 +138,26 @@ test('GET /api/jobs/export.csv returns valid CSV with quoted fields', async () =
   assert.ok(lines[1].includes('"Acme, Inc."'));
   // Embedded quotes must be doubled per RFC 4180
   assert.ok(lines[1].includes('"Has ""quotes"" and, commas"'));
+});
+
+test('PUT /api/jobs/:id rejects an empty-string status', async () => {
+  const job = await Job.create(validJob);
+  const res = await request(app).put(`/api/jobs/${job._id}`).send({ status: '' }).expect(400);
+  assert.ok(res.body.errors.status);
+  // Verify the original status is unchanged
+  const unchanged = await Job.findById(job._id);
+  assert.equal(unchanged.status, 'Applied');
+});
+
+test('POST /api/jobs rejects an empty-string status', async () => {
+  const res = await request(app).post('/api/jobs').send({ ...validJob, status: '' }).expect(400);
+  assert.ok(res.body.errors.status);
+});
+
+test('PUT /api/jobs/:id rejects a made-up status value', async () => {
+  const job = await Job.create(validJob);
+  const res = await request(app).put(`/api/jobs/${job._id}`).send({ status: 'Hired' }).expect(400);
+  assert.ok(res.body.errors.status);
 });
 
 test('POST /api/jobs rejects an oversized JSON body', async () => {
