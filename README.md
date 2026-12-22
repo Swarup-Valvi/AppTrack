@@ -62,38 +62,43 @@ signed-in user with a Log out button in the top bar
 - Security headers from `helmet`; JSON bodies limited to 100 KB and CSV imports to 1 MB
 - Login gives the same error for an unknown email and a wrong password
 
-## Setup
+## Technologies used
+
+| Area | Technology | Used for |
+| --- | --- | --- |
+| Frontend | React 19, Vite 8 | UI components and the dev server/build |
+| | @hello-pangea/dnd | Dragging cards between columns |
+| | Plain CSS | All styling (no UI library) |
+| Backend | Node.js, Express 5 | REST API; Express 5 passes async errors to the central error handler |
+| Database | MongoDB, Mongoose 9 | Storage, schemas and validation |
+| Auth and security | bcryptjs, jsonwebtoken, cookie-parser | Password hashing and JWT sessions in an httpOnly cookie |
+| | helmet, express-rate-limit, cors | Security headers, rate limits, allowed origin |
+| Testing | node:test, Supertest, mongodb-memory-server | API tests against an in-memory database |
+| | Vitest, Testing Library, jsdom | Client component and flow tests |
+| Tooling | dotenv | Loading `server/.env` |
+
+## Setup and installation
 
 Requirements: Node.js 20+ and a MongoDB instance (local or Atlas).
 
 ```bash
+git clone https://github.com/Swarup-Valvi/AppTrack.git
+cd AppTrack
+
 # API
 cd server
 npm install
 cp .env.example .env      # then set MONGO_URI and JWT_SECRET
 npm run seed              # optional: demo account with fictional sample jobs
-npm run dev               # http://localhost:5001
 
-# Client (in a second terminal)
-cd client
+# Client
+cd ../client
 npm install
-npm run dev               # http://localhost:5173
 ```
-
-In development, Vite proxies `/api` to `http://localhost:5001`, so the client needs no
-configuration. For a separate deployment, set `VITE_API_URL` in `client/.env` and
-`CLIENT_ORIGIN` in `server/.env` (used for CORS). Serve the client and the API from the same
-site (for example `app.example.com` and `api.example.com`), because the login cookie is
-`SameSite=Lax`.
-
-Then open http://localhost:5173 and create an account. If you ran the seed, you can also log in
-as `demo@apptrack.test` with the password `demo-password`.
 
 The seed script is safe to run again. It also upgrades data from before accounts existed: jobs
 without an owner are given to the demo account, and jobs without a status history get one entry
 with their current status.
-
-> The API defaults to port 5001 because macOS uses port 5000 for AirPlay Receiver.
 
 ### Environment variables
 
@@ -107,6 +112,37 @@ with their current status.
 | `API_RATE_LIMIT` | server | API requests per minute per IP (default 300) |
 | `CLIENT_ORIGIN` | server | Allowed CORS origin (default `http://localhost:5173`) |
 | `VITE_API_URL` | client | API base URL; leave empty to use the dev proxy |
+
+## Running the app
+
+Start the API and the client in two terminals:
+
+```bash
+cd server && npm run dev   # API on http://localhost:5001 (restarts on file changes)
+cd client && npm run dev   # app on http://localhost:5173
+```
+
+Open http://localhost:5173 and create an account. If you ran the seed, you can also log in as
+`demo@apptrack.test` with the password `demo-password`.
+
+In development, Vite proxies `/api` to `http://localhost:5001`, so the client needs no
+configuration.
+
+> The API defaults to port 5001 because macOS uses port 5000 for AirPlay Receiver.
+
+### Production build
+
+```bash
+cd client && npm run build   # static files in client/dist
+cd server && npm start       # API without file watching
+```
+
+Set `NODE_ENV=production` on the server so the login cookie is marked `Secure`. If the client and
+API are deployed separately, set `VITE_API_URL` in `client/.env` before building and
+`CLIENT_ORIGIN` in `server/.env` (used for CORS). Serve them from the same site (for example
+`app.example.com` and `api.example.com`), because the login cookie is `SameSite=Lax`.
+
+To run the tests, see [Testing](#testing).
 
 ## Architecture
 
