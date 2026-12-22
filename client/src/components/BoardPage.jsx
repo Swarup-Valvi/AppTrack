@@ -8,7 +8,7 @@ import StatsBar from './StatsBar.jsx';
 import { isFollowUpDue } from '../utils.js';
 
 // The signed-in user's board: loads jobs and handles every change to them.
-export default function BoardPage() {
+export default function BoardPage({ user, onLogout }) {
   const [jobs, setJobs] = useState([]);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
@@ -81,7 +81,7 @@ export default function BoardPage() {
 
   return (
     <main className="main">
-      <TopBar search={search} onSearch={setSearch} sort={sort} onSort={setSort} onAdd={() => setModal({ status: 'Wishlist' })} onImport={importFile} />
+      <TopBar search={search} onSearch={setSearch} sort={sort} onSort={setSort} onAdd={() => setModal({ status: 'Wishlist' })} onImport={importFile} user={user} onLogout={onLogout} />
       {error && (
         <div className="alert" role="alert">
           {error}

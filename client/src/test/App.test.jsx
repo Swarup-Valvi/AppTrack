@@ -53,7 +53,8 @@ describe('App', () => {
     render(<App />);
     expect(await screen.findByText('Frontend Dev')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Interview column' })).toHaveTextContent('Acme');
-    expect(screen.getByRole('button', { name: /Log out sam@example.com/ })).toBeInTheDocument();
+    expect(screen.getByText('sam@example.com')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 
   it('asks for confirmation in a dialog before deleting', async () => {
@@ -65,5 +66,21 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(screen.getByText('Frontend Dev')).toBeInTheDocument();
+  });
+});
+
+describe('Log out', () => {
+  it('returns to the login screen', async () => {
+    const fetch = vi.fn(async (url) => {
+      const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+      if (url.endsWith('/auth/me')) return json(200, { user: { _id: 'u1', email: 'sam@example.com' } });
+      if (url.endsWith('/auth/logout')) return new Response(null, { status: 204 });
+      return json(200, []);
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Log out' }));
+    expect(await screen.findByRole('heading', { name: 'Log in to AppTrack' })).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/auth/logout'), expect.objectContaining({ method: 'POST' }));
   });
 });

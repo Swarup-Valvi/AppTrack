@@ -23,9 +23,9 @@ export default function App() {
 
   return (
     <div className="app">
-      <Sidebar user={user} onLogout={handleLogout} />
+      <Sidebar />
       {/* key: a different user gets a fresh board with no leftover state */}
-      <BoardPage key={user._id} />
+      <BoardPage key={user._id} user={user} onLogout={handleLogout} />
     </div>
   );
 }

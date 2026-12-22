@@ -1,7 +1,8 @@
 import { BASE } from '../api.js';
 import ImportButton from './ImportButton.jsx';
+import AccountMenu from './AccountMenu.jsx';
 
-export default function TopBar({ search, onSearch, sort, onSort, onAdd, onImport }) {
+export default function TopBar({ search, onSearch, sort, onSort, onAdd, onImport, user, onLogout }) {
   return (
     <header className="topbar">
       <h1>Applications</h1>
@@ -21,6 +22,7 @@ export default function TopBar({ search, onSearch, sort, onSort, onAdd, onImport
       <ImportButton onImport={onImport} />
       <a className="btn" href={`${BASE}/export.csv`} download="apptrack.csv">Export CSV</a>
       <button className="btn primary" onClick={onAdd}>+ Add job</button>
+      <AccountMenu user={user} onLogout={onLogout} />
     </header>
   );
 }

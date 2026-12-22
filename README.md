@@ -7,17 +7,23 @@ A job application tracker with a Kanban board, built with the MERN stack
 
 All screenshots use the fictional sample data from `npm run seed`.
 
-**Board:** one coloured column per status, the stats bar, and red labels on due follow-ups
+**Board:** one coloured column per status, the stats bar, red labels on due follow-ups, and the
+signed-in user with a Log out button in the top bar
 
-![Kanban board with six status columns and a stats bar](docs/board.png)
+![Kanban board with six status columns, a stats bar and the account menu](docs/board.png)
 
-| Edit modal with status history | Follow-up filter |
+| Login | Edit modal with status history |
 | --- | --- |
-| ![Edit job modal showing the status history timeline](docs/modal.png) | ![Board filtered to jobs whose follow-up is due](docs/follow-up-filter.png) |
+| ![Login screen](docs/login.png) | ![Edit job modal showing the status history timeline](docs/modal.png) |
+
+**Follow-up filter:** only jobs whose follow-up is due
+
+![Board filtered to jobs whose follow-up is due](docs/follow-up-filter.png)
 
 ## Features
 
-- **Accounts** — register and log in with email and password. Each user only sees their own jobs
+- **Accounts** — register and log in with email and password. Each user only sees their own jobs.
+  The top bar shows who is signed in and has a Log out button
 - One column per status: Wishlist, Applied, Assessment, Interview, Offer, Rejected
 - Each column shows its job count and has an "Add job" button that preselects that status
 - Drag and drop cards between columns (`@hello-pangea/dnd`). The move shows immediately and is
@@ -127,7 +133,7 @@ client/
     api.js               fetch wrapper (sends the cookie; a 401 returns to the login screen)
     constants.js         statuses with column colours
     utils.js             date helpers, tag parsing, client-side validation
-    components/          AuthPage, BoardPage (jobs state, optimistic moves with rollback), Sidebar,
+    components/          AuthPage, BoardPage (jobs state, optimistic moves with rollback), Sidebar, AccountMenu,
                          TopBar, ImportButton, StatsBar, Board, Column, JobCard, JobModal,
                          StatusHistory, ConfirmDialog, Field
     test/                Vitest + Testing Library tests
